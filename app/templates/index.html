@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Pitch Visualizer</title>
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+<body>
+  <div class="page">
+
+    <!-- ── Header ── -->
+    <header class="hero">
+      <div class="hero-inner">
+        <span class="eyebrow">Challenge 2 · The Pitch Visualizer</span>
+        <h1>Words&nbsp;→&nbsp;Storyboard</h1>
+        <p class="subtext">
+          Paste a customer success story. The app segments it into logical scenes,
+          engineers a richer visual prompt for each one, and generates a storyboard panel per scene.
+        </p>
+
+        <!-- Status badges -->
+        <div class="badges">
+          <span class="badge {% if image_provider == 'openai' %}badge-green{% else %}badge-yellow{% endif %}">
+            🖼 Image: {{ image_provider }}
+          </span>
+          <span class="badge {% if llm_provider != 'none' %}badge-green{% else %}badge-gray{% endif %}">
+            🧠 LLM prompts: {{ llm_provider }}
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <!-- ── Input form ── -->
+    <section class="card form-card">
+      <form action="/generate" method="post" id="gen-form">
+        <label for="narrative">Narrative text
+          <span class="hint">3–5 sentences work best</span>
+        </label>
+        <textarea id="narrative" name="narrative" rows="7" required
+          placeholder="Paste a customer success story here…">{{ sample_text }}</textarea>
+
+        <div class="form-row">
+          <div class="field-group">
+            <label for="style">Visual style</label>
+            <select id="style" name="style">
+              {% for s in styles %}
+              <option value="{{ s }}" {% if selected_style == s %}selected{% endif %}>{{ s }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="field-group">
+            <label for="aspect_ratio">Aspect ratio</label>
+            <select id="aspect_ratio" name="aspect_ratio">
+              {% for value, label in aspect_options %}
+              <option value="{{ value }}" {% if selected_aspect == value %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="field-group actions">
+            <button type="submit" id="gen-btn">
+              <span id="btn-label">Generate storyboard</span>
+              <span id="btn-loading" hidden>⏳ Generating…</span>
+            </button>
+          </div>
+        </div>
+      </form>
+
+      {% if error %}
+      <div class="alert alert-error">
+        <strong>Error:</strong> {{ error }}
+      </div>
+      {% endif %}
+    </section>
+
+    <!-- ── Storyboard output ── -->
+    {% if storyboard %}
+    <section class="card summary-card">
+      <div class="summary-row">
+        <div>
+          <h2 class="summary-title">{{ storyboard.title }}</h2>
+          <p class="summary-meta">
+            <strong>Style:</strong> {{ storyboard.style }} &nbsp;·&nbsp;
+            <strong>Scenes:</strong> {{ storyboard.scenes | length }} &nbsp;·&nbsp;
+            <strong>Images:</strong> {{ image_provider }}
+            {% if llm_provider != 'none' %}
+            &nbsp;·&nbsp; <strong>Prompts:</strong> LLM-refined ({{ llm_provider }})
+            {% endif %}
+          </p>
+        </div>
+        <a href="/generate" class="btn-secondary" onclick="return false;" id="export-link">Export HTML ↓</a>
+      </div>
+    </section>
+
+    <section class="storyboard-grid" id="storyboard-output">
+      {% for scene in storyboard.scenes %}
+      <article class="panel card">
+        <div class="panel-header">
+          <span class="scene-badge">Scene {{ scene.index }}</span>
+          {% if scene.llm_refined %}
+          <span class="badge badge-green" style="font-size:11px;padding:3px 9px;">✨ LLM refined</span>
+          {% endif %}
+        </div>
+
+        <div class="panel-image-wrap">
+          <img src="{{ scene.image_url }}" alt="Storyboard scene {{ scene.index }}" loading="lazy" />
+        </div>
+
+        <div class="panel-body">
+          <div class="segment-block">
+            <span class="label-tag">📖 Original segment</span>
+            <p>{{ scene.text_segment }}</p>
+          </div>
+          <div class="prompt-block">
+            <span class="label-tag">🎨 Engineered prompt</span>
+            <p class="prompt-text">{{ scene.enhanced_prompt }}</p>
+          </div>
+        </div>
+      </article>
+      {% endfor %}
+    </section>
+    {% endif %}
+
+    <footer class="page-footer">
+      The Pitch Visualizer · Challenge 2 Submission
+    </footer>
+
+  </div><!-- /.page -->
+
+  <script>
+    // Show loading state while generating
+    document.getElementById("gen-form").addEventListener("submit", function () {
+      document.getElementById("btn-label").hidden = true;
+      document.getElementById("btn-loading").hidden = false;
+      document.getElementById("gen-btn").disabled = true;
+    });
+
+    // Export storyboard as self-contained HTML file with embedded images
+    const exportLink = document.getElementById("export-link");
+    if (exportLink) {
+      exportLink.addEventListener("click", async function (e) {
+        e.preventDefault();
+        const panels = document.getElementById("storyboard-output");
+        if (!panels) return;
+
+        exportLink.textContent = "⏳ Preparing…";
+
+        // Collect all images and convert to data URLs for offline embedding
+        const imgs = panels.querySelectorAll("img");
+        const toDataURL = (img) => new Promise((resolve) => {
+          if (img.complete && img.naturalWidth > 0) {
+            const canvas = document.createElement("canvas");
+            canvas.width = img.naturalWidth;
+            canvas.height = img.naturalHeight;
+            canvas.getContext("2d").drawImage(img, 0, 0);
+            resolve({ src: img.src, dataUrl: canvas.toDataURL("image/png") });
+          } else {
+            resolve({ src: img.src, dataUrl: img.src });
+          }
+        });
+
+        const replacements = await Promise.all(Array.from(imgs).map(toDataURL));
+        let gridHTML = panels.innerHTML;
+        for (const { src, dataUrl } of replacements) {
+          gridHTML = gridHTML.split(src).join(dataUrl);
+        }
+
+        const html = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<title>Storyboard Export — The Pitch Visualizer</title>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:Inter,"Segoe UI",Arial,sans-serif;background:#f0f4fb;margin:0;padding:32px;color:#102033}
+  h1{text-align:center;font-size:32px;font-weight:800;background:linear-gradient(135deg,#1040a0,#2b7fff);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:8px}
+  .subtitle{text-align:center;color:#4f7295;margin-bottom:32px;font-size:15px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:24px;max-width:1200px;margin:0 auto}
+  .panel{background:#fff;border-radius:18px;box-shadow:0 6px 24px rgba(16,40,80,.10);overflow:hidden}
+  .panel-header{display:flex;align-items:center;gap:10px;padding:14px 18px 0}
+  .scene-badge{background:#1040a0;color:#fff;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:700}
+  .badge-green{background:#edfbf0;color:#1a7a42;border:1.5px solid #8fd9aa;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:600}
+  .panel img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;margin-top:12px}
+  .panel-body{padding:16px 18px 18px}
+  .label-tag{display:inline-block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#5580aa;margin-bottom:4px}
+  .segment-block p{margin:0 0 12px;font-size:15px;line-height:1.6;color:#102033}
+  .prompt-block{background:#f4f7fb;border-radius:10px;padding:10px 14px}
+  .prompt-text{margin:0;font-size:13px;color:#3a5268;font-style:italic;line-height:1.6}
+  footer{text-align:center;margin-top:40px;font-size:12px;color:#8090a8}
+</style>
+</head><body>
+<h1>Generated Storyboard</h1>
+<p class="subtitle">The Pitch Visualizer · Challenge 2 Submission</p>
+<div class="grid">
+${gridHTML}
+</div>
+<footer>Generated by The Pitch Visualizer</footer>
+</body></html>`;
+
+        const blob = new Blob([html], { type: "text/html" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "storyboard.html";
+        a.click();
+        exportLink.textContent = "Export HTML ↓";
+      });
+    }
+  </script>
+</body>
+</html>
