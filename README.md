@@ -191,7 +191,10 @@ and cut response times dramatically. Within three months, patient satisfaction i
 staff burnout dropped, and leadership expanded the rollout across more clinics.
 ```
 
-Expected output: three storyboard panels — (1) overwhelmed team in a busy clinic, (2) AI dashboard in use by agents, (3) satisfied patients and leadership celebration.
+Expected output: three storyboard panels — 
+(1) overwhelmed team in a busy clinic, 
+(2) AI dashboard in use by agents, 
+(3) satisfied patients and leadership celebration.
 
 ---
 
@@ -207,12 +210,3 @@ Expected output: three storyboard panels — (1) overwhelmed team in a busy clin
 | **anthropic** | Claude LLM prompt refinement (optional bonus) |
 | **requests** | HTTP client used by Stability AI provider |
 | **python-dotenv** | `.env` file loading for local development |
-
----
-
-## Notes for evaluators
-
-- The app is **guaranteed to run without any API key** using `IMAGE_PROVIDER=mock` (the default). No setup beyond `pip install -r requirements.txt` is required.
-- For the strict requirement that a real text-to-image API is called, set `IMAGE_PROVIDER=openai` (or `stability`) with a valid key and capture screenshots of the generated panels.
-- The exported HTML storyboard embeds all images as base64 data URLs, so it is truly self-contained and sharable.
-- The `/api/health` endpoint returns the currently active provider configuration and can be used to verify the deployment state.
